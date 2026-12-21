@@ -50,6 +50,7 @@ The dialog is still shown when using the Find dialog (`NVDA+control+f`). (#7422,
 NVDA uses factory defaults instead, and warns that installing that version will reset the configuration. (#18905, @akj)
 * NVDA now announces the newly focused window after switching windows with `alt+tab` or `windows+tab`, such as from Windows Terminal to Firefox, or after hiding or closing a window.
 Previously, NVDA could stay silent and keep reporting the old window until focus moved again. (#20822, @nibarAhmed)
+* When the disk is full, NVDA now stops writing to its log file and warns you once, instead of causing endless errors. (#6330, @BelGuan)
 
 #### Braille
 

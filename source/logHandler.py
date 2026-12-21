@@ -8,6 +8,7 @@
 
 import os  # noqa: I001
 import ctypes
+import errno
 import sys
 import threading
 import warnings
@@ -447,12 +448,79 @@ class RemoteHandler(logging.Handler):
 
 
 class FileHandler(logging.FileHandler):
+	_isDiskFull: bool = False
+	"""Whether writing to the log file has failed because the disk is full."""
+
 	def handle(self, record):
 		if record.levelno >= logging.CRITICAL:
 			winsound.MessageBeep(winsound.MB_ICONHAND)
 		elif record.levelno >= logging.ERROR and shouldPlayErrorSound():
 			getOnErrorSoundRequested().notify()
 		return super().handle(record)
+
+	def emit(self, record: logging.LogRecord) -> None:
+		if self._isDiskFull:
+			return
+		super().emit(record)
+
+	def handleError(self, record: logging.LogRecord) -> None:
+		"""Stop writing to the log file if the disk is full.
+
+		By default, errors when emitting a record are printed to stderr, which NVDA redirects to the log.
+		When the disk is full, writing that error fails as well, causing endless errors.
+		"""
+		error = sys.exc_info()[1]
+		if isinstance(error, OSError) and error.errno == errno.ENOSPC:
+			self._isDiskFull = True
+			_requestDiskFullWarning()
+			return
+		super().handleError(record)
+
+
+_isDiskFullWarningPending: bool = False
+"""Whether the user still has to be warned that logging has stopped because the disk is full."""
+
+
+def _requestDiskFullWarning() -> None:
+	"""Warn the user that the disk is full, once NVDA is able to show a dialog.
+
+	If NVDA is still starting, `core.main` shows the warning when startup is complete.
+	"""
+	global _isDiskFullWarningPending
+	_isDiskFullWarningPending = True
+	if NVDAState._TrackNVDAInitialization.isInitializationComplete():
+		import wx
+
+		# The app no longer exists when NVDA has almost exited.
+		if wx.GetApp() is not None:
+			# Logging can happen in any thread, and must not be blocked by a dialog.
+			wx.CallAfter(_showPendingDiskFullWarning)
+
+
+def _showPendingDiskFullWarning() -> None:
+	"""Show the disk full warning if one is pending. Must be called from the main thread."""
+	global _isDiskFullWarningPending
+	if not _isDiskFullWarningPending:
+		return
+	_isDiskFullWarningPending = False
+	import core
+
+	if core._hasShutdownBeenTriggered:
+		return
+	import gui
+	from gui.message import DialogType, MessageDialog
+
+	MessageDialog(
+		gui.mainFrame,
+		_(
+			# Translators: A message warning the user that NVDA can't write to its log because the disk is full.
+			"NVDA has stopped writing to its log file because your disk is full.\n"
+			"To start logging again, free up some disk space and restart NVDA.",
+		),
+		# Translators: The title of the dialog warning the user that their disk is full.
+		_("Disk Full"),
+		DialogType.WARNING,
+	).ShowModal()
 
 
 class Formatter(logging.Formatter):

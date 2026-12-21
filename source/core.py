@@ -988,6 +988,8 @@ def main():
 			# LauncherDialog will call doStartupDialogs() afterwards if required.
 		else:
 			wx.CallAfter(doStartupDialogs)
+		# The disk may have been full before a dialog could be shown.
+		wx.CallAfter(logHandler._showPendingDiskFullWarning)
 	import queueHandler
 
 	# Queue the handling of initial focus,
